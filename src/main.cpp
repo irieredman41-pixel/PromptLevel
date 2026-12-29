@@ -14,7 +14,7 @@ using namespace geode::prelude;
 namespace {
 struct Handle { HINTERNET h=nullptr; ~Handle(){if(h)WinHttpCloseHandle(h);} };
 std::string askBridge(std::string body) {
-    Handle session{WinHttpOpen(L"PromptDecor/0.1.1", WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
+    Handle session{WinHttpOpen(L"PromptDecor/0.2.0", WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
     if(!session.h)throw std::runtime_error("HTTP initialization failed");
     WinHttpSetTimeouts(session.h,3000,3000,5000,120000);
     Handle connect{WinHttpConnect(session.h,L"127.0.0.1",8765,0)};
@@ -78,22 +78,63 @@ class DecorPopup : public Popup {
     std::vector<pd::Anchor> m_anchors;
     std::vector<pd::Deco> m_plan;
     void status(std::string const& s){m_status->setString(s.c_str());}
+    pd::Profile profile(){
+        return pd::Profile::read(Mod::get()->getSavedValue<std::string>("reference-stats"));
+    }
+    void onLearn(CCObject*){
+        if(m_pending)return;
+        auto a=layout(m_editor);
+        if(a.empty()){status("Open a decorated layout first.");return;}
+        auto objects=m_editor->m_editorLayer->m_objects;
+        std::vector<pd::Sample> samples;
+        for(unsigned i=0;i<objects->count();++i){
+            auto obj=static_cast<GameObject*>(objects->objectAtIndex(i));
+            if(!obj||obj->m_editorLayer==99||obj->m_objectType!=GameObjectType::Decoration||obj->m_isTrigger||obj->m_isStartPos)continue;
+            auto pos=obj->getPosition();
+            samples.push_back({pos.x,pos.y,std::abs(obj->getRScaleX()),obj->m_objectID,static_cast<int>(obj->getObjectZLayer())});
+        }
+        auto ref=profile();
+        if(!pd::learn(ref,a,samples)){status("Need 3 blocks and 8 decorations off layer 99.");return;}
+        Mod::get()->setSavedValue<std::string>("reference-stats",ref.encode());
+        m_plan.clear();
+        status("Learned from "+std::to_string(samples.size())+" decorations. Studies: "+std::to_string(ref.count));
+    }
+    void onReset(CCObject*){
+        if(m_pending)return;
+        Mod::get()->setSavedValue<std::string>("reference-stats","");
+        m_plan.clear();status("Reference statistics cleared.");
+    }
+    void onLocal(CCObject*){
+        if(m_pending)return;
+        m_plan.clear();m_anchors=layout(m_editor);
+        auto allowed=palette();
+        if(m_anchors.empty()||allowed.empty()){status("Need blocks and validated decorations.");return;}
+        pd::Theme theme{"neon",4,180,-75,123};
+        m_plan=pd::generate(m_anchors,theme,allowed,6000,profile());
+        status("Local neon plan: "+std::to_string(m_plan.size())+" objects. Apply?");
+    }
     bool init(EditorUI* editor){
-        if(!Popup::init(350.f,200.f))return false;
+        if(!Popup::init(350.f,250.f))return false;
         m_editor=editor;
-        setTitle("PromptDecor AI v0.1.1");
+        setTitle("PromptDecor AI v0.2.0");
         m_prompt=TextInput::create(310.f,"Describe a decoration style...");
-        m_prompt->setPosition({175.f,133.f});
+        m_prompt->setPosition({175.f,185.f});
         m_prompt->setString("neon cyan and purple tech, medium density");
         m_mainLayer->addChild(m_prompt);
         auto note=CCLabelBMFont::create("Original layout is never edited.\nBackup your level before applying.","chatFont.fnt");
-        note->setScale(0.75f);note->setPosition({175.f,100.f});m_mainLayer->addChild(note);
+        note->setScale(0.75f);note->setPosition({175.f,150.f});m_mainLayer->addChild(note);
         m_status=CCLabelBMFont::create("Generate a plan, then apply it.","chatFont.fnt");
-        m_status->setScale(.75f);m_status->setPosition({175.f,70.f});m_mainLayer->addChild(m_status);
+        m_status->setScale(.75f);m_status->setPosition({175.f,117.f});m_mainLayer->addChild(m_status);
         auto generate=CCMenuItemSpriteExtra::create(ButtonSprite::create("Generate"),this,menu_selector(DecorPopup::onGenerate));
         auto apply=CCMenuItemSpriteExtra::create(ButtonSprite::create("Apply plan"),this,menu_selector(DecorPopup::onApply));
         auto menu=CCMenu::create();menu->setPosition({0,0});
         generate->setPosition({95.f,30.f}); apply->setPosition({255.f,30.f});
+        auto learn=CCMenuItemSpriteExtra::create(ButtonSprite::create("Learn"),this,menu_selector(DecorPopup::onLearn));
+        auto reset=CCMenuItemSpriteExtra::create(ButtonSprite::create("Reset"),this,menu_selector(DecorPopup::onReset));
+        auto local=CCMenuItemSpriteExtra::create(ButtonSprite::create("Local"),this,menu_selector(DecorPopup::onLocal));
+        int x=72;
+        for(auto item:{learn,local,reset}){item->setScale(.7f);item->setPosition({float(x),77.f});menu->addChild(item);x+=103;}
+        status("Studies: "+std::to_string(profile().count)+" | Local = offline neon test");
         menu->addChild(generate);menu->addChild(apply);m_mainLayer->addChild(menu);
         return true;
     }
@@ -107,19 +148,30 @@ class DecorPopup : public Popup {
         size_t hazards=0;float minX=m_anchors.front().x,maxX=minX;
         for(auto p:m_anchors){hazards+=p.hazard;minX=std::min(minX,p.x);maxX=std::max(maxX,p.x);}
         std::string body="Layout anchors: "+std::to_string(m_anchors.size())+", hazards: "+std::to_string(hazards)+", x span: "+std::to_string(maxX-minX)+"\nPrompt: "+prompt;
+        pd::Grid grid(m_anchors);
+        int counts[3]{},danger[3]{};
+        for(auto p:m_anchors)if(pd::usable(p.x,p.y)){int k=grid.section(p.x);++counts[k];danger[k]+=p.hazard;}
+        for(int k=0;k<3;++k)body+="\nThird "+std::to_string(k+1)+" anchors "+std::to_string(counts[k])+" hazards "+std::to_string(danger[k]);
         m_pending=true; status("Waiting for AI bridge...");
         // Retain only on main thread; callback releases on main thread.
         retain();
         std::thread([this,body=std::move(body),allowed=std::move(allowed)]{
-            pd::Theme theme;std::string error;
-            try{if(!pd::parse(askBridge(body),theme))error="AI returned an invalid plan.";}
+            pd::Theme theme{};std::vector<pd::Theme> parts;std::string error;
+            try{std::istringstream reply(askBridge(body));std::string line;
+                while(std::getline(reply,line)){
+                    pd::Theme part{};
+                    if(!pd::parse(line,part)){error="Invalid AI section.";break;}
+                    parts.push_back(part);
+                }
+                if(parts.size()!=1&&parts.size()!=3)error="Invalid AI plan.";
+                else theme=parts.front();}
             catch(std::exception const& e){error=e.what();}
-            Loader::get()->queueInMainThread([this,theme,error=std::move(error),allowed=std::move(allowed)]{
+            Loader::get()->queueInMainThread([this,theme,parts=std::move(parts),error=std::move(error),allowed=std::move(allowed)]{
                 m_pending=false;
                 if(getParent()){
                     if(!error.empty())status(error);
                     else{
-                        m_plan=pd::generate(m_anchors,theme,allowed);
+                        m_plan=pd::generate(m_anchors,theme,allowed,6000,profile(),parts);
                         status(m_plan.empty()?"No placements found for this layout.":"Plan: "+std::to_string(m_plan.size())+" decorative objects. Apply?");
                     }
                 }
