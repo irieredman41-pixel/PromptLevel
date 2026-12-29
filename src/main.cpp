@@ -14,7 +14,7 @@ using namespace geode::prelude;
 namespace {
 struct Handle { HINTERNET h=nullptr; ~Handle(){if(h)WinHttpCloseHandle(h);} };
 std::string askBridge(std::string body) {
-    Handle session{WinHttpOpen(L"PromptDecor/0.1", WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
+    Handle session{WinHttpOpen(L"PromptDecor/0.1.1", WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
     if(!session.h)throw std::runtime_error("HTTP initialization failed");
     WinHttpSetTimeouts(session.h,3000,3000,5000,120000);
     Handle connect{WinHttpConnect(session.h,L"127.0.0.1",8765,0)};
@@ -48,9 +48,25 @@ std::vector<pd::Anchor> layout(EditorUI* editor){
 }
 std::set<int> palette(){
     std::set<int> allowed;
-    for(int id:{1880,1882,1886,1887,1893}){
-        auto obj=GameObject::createWithKey(id);
-        if(obj&&obj->m_objectType==GameObjectType::Decoration)allowed.insert(id);
+    // These candidates are named decorative sprites in the community object catalogue.
+    // GameObject::createWithKey alone does not run the editor's classification setup.
+    auto toolbox = ObjectToolbox::sharedState();
+    if(!toolbox) return allowed;
+    for(int id:pd::candidateIds) {
+        auto frame = toolbox->intKeyToFrame(id);
+        if(!frame || !*frame) continue;
+        auto obj = GameObject::createWithKey(id);
+        if(!obj || obj->m_objectID != id) continue;
+        // Match LevelEditorLayer::createObject's initialization sequence without
+        // inserting the temporary object into the level or touching the undo stack.
+        obj->firstSetup();
+        obj->customSetup();
+        obj->addColorSprite(frame);
+        obj->setupCustomSprites(frame);
+        bool safe = obj->m_objectType == GameObjectType::Decoration
+            && !obj->m_isTrigger && !obj->isTrigger() && !obj->m_isStartPos;
+        log::info("PromptDecor candidate {}: type {}, safe {}", id, static_cast<int>(obj->m_objectType), safe);
+        if(safe) allowed.insert(id);
     }
     return allowed;
 }
@@ -65,7 +81,7 @@ class DecorPopup : public Popup {
     bool init(EditorUI* editor){
         if(!Popup::init(350.f,200.f))return false;
         m_editor=editor;
-        setTitle("PromptDecor AI");
+        setTitle("PromptDecor AI v0.1.1");
         m_prompt=TextInput::create(310.f,"Describe a decoration style...");
         m_prompt->setPosition({175.f,133.f});
         m_prompt->setString("neon cyan and purple tech, medium density");
@@ -87,7 +103,7 @@ class DecorPopup : public Popup {
         if(prompt.empty()||prompt.size()>1000){status("Enter a prompt (1-1000 characters).");return;}
         m_plan.clear();m_anchors=layout(m_editor);
         if(m_anchors.empty()){status("No solid blocks, slopes or hazards found.");return;}
-        auto allowed=palette();if(allowed.empty()){status("No safe decoration objects available.");return;}
+        auto allowed=palette();if(allowed.empty()){status("No validated decorations; see Geode log.");return;}
         size_t hazards=0;float minX=m_anchors.front().x,maxX=minX;
         for(auto p:m_anchors){hazards+=p.hazard;minX=std::min(minX,p.x);maxX=std::max(maxX,p.x);}
         std::string body="Layout anchors: "+std::to_string(m_anchors.size())+", hazards: "+std::to_string(hazards)+", x span: "+std::to_string(maxX-minX)+"\nPrompt: "+prompt;
@@ -104,7 +120,7 @@ class DecorPopup : public Popup {
                     if(!error.empty())status(error);
                     else{
                         m_plan=pd::generate(m_anchors,theme,allowed);
-                        status("Plan: "+std::to_string(m_plan.size())+" decorative objects. Apply?");
+                        status(m_plan.empty()?"No placements found for this layout.":"Plan: "+std::to_string(m_plan.size())+" decorative objects. Apply?");
                     }
                 }
                 release();
@@ -122,7 +138,7 @@ class DecorPopup : public Popup {
         if(m_editor->m_editorLayer->m_objects->count()+m_plan.size()>40000){status("Prototype object budget exceeded.");return;}
         auto result=m_editor->pasteObjects(pd::serialize(m_plan),false,false);
         m_plan.clear();
-        status(result?"Added decoration. Use editor Undo if needed.":"No decorations pasted.");
+        status(result && result->count()>0?"Added "+std::to_string(result->count())+" decorations. Undo if needed.":"No decorations pasted.");
     }
 public:
     static DecorPopup* create(EditorUI* editor){auto p=new DecorPopup;if(p->init(editor)){p->autorelease();return p;}delete p;return nullptr;}
