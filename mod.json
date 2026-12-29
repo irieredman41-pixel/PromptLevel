@@ -5,7 +5,7 @@
   },
   "id": "promptlevel.decorator",
   "name": "PromptDecor",
-  "version": "v0.1.1",
+  "version": "v0.2.0",
   "developer": "PromptLevel",
   "description": "AI-assisted original decoration for your own levels. Windows prototype."
 }
