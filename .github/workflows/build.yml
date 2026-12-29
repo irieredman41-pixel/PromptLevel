@@ -18,5 +18,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PromptLevel-Windows
-          path: ${{ steps.build.outputs.build-output }}
+          path: |
+            ${{ steps.build.outputs.build-output }}/*.geode
+            bridge.py
+            README.md
           if-no-files-found: error
