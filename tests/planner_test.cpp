@@ -14,6 +14,18 @@ int main(){
     assert(pd::serialize(x)==pd::serialize(pd::generate(a,t,{1886,1887},300)));
     for(auto d:x) assert(d.id==1886||d.id==1887);
     assert(pd::generate(a,t,{},300).empty());
+    // Regression: each individually validated candidate must work on its own,
+    // even if the preferred motif was rejected by the game.
+    for(auto id:pd::candidateIds){
+        for(auto style:{"neon","industrial","organic","minimal","cosmic"}){
+            pd::Theme sparse{style,1,175,-95,123};
+            auto one=pd::generate({{30.f,30.f,false}},sparse,{id},10);
+            assert(!one.empty());
+            for(auto d:one) assert(d.id==id);
+            auto hazard=pd::generate({{30.f,30.f,true}},sparse,{id},10);
+            assert(!hazard.empty() && hazard.front().id==id);
+        }
+    }
     assert(pd::serialize(x).find("21,1011")!=std::string::npos);
     std::cout<<"Planner passed: "<<x.size()<<" reproducible decorations\n";
 }
