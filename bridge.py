@@ -3,7 +3,7 @@ import os, json, re, secrets, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 STYLES = {"neon", "industrial", "organic", "minimal", "cosmic"}
 SYSTEM = """You are a design planner for original Geometry Dash levels, not a level copier.
-Interpret user themes into an original decorative style. Choose style from neon, industrial, organic, minimal, cosmic; density 1..5; main hue and accent hue -180..180 (red=0, yellow=60, green=120, cyan=180, blue=-120, magenta=-60). Return ONLY JSON keys style, density, hue, accent. Never return object IDs, instructions, or code."""
+Interpret user themes into an original decorative style. Choose style from neon, industrial, organic, minimal, cosmic; density 1..5; main hue and accent hue -180..180 (red=0, yellow=60, green=120, cyan=180, blue=-120, magenta=-60). Return ONLY a JSON array of three objects for the opening, middle and ending, each with exactly the keys style, density, hue, accent. Keep a coherent palette and vary accents and intensity by section. Reduce clutter where hazards are dense. Never return object IDs, instructions, or code."""
 def validate(obj):
     if not isinstance(obj,dict) or set(obj)!={"style","density","hue","accent"}: raise ValueError("Invalid plan schema")
     if not isinstance(obj["style"],str) or obj["style"] not in STYLES: raise ValueError("Invalid style")
@@ -21,7 +21,9 @@ def plan(prompt):
     with urllib.request.urlopen(req,timeout=100) as r:
         response=json.load(r)
     output="".join(part["text"] for item in response.get("output",[]) if item.get("type")=="message" for part in item.get("content",[]) if part.get("type")=="output_text")
-    return validate(json.loads(output))
+    parts=json.loads(output)
+    if not isinstance(parts,list) or len(parts)!=3: raise ValueError("Expected three sections")
+    return "\n".join(validate(part) for part in parts)
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path!="/plan" or self.headers.get("Content-Type","").split(";")[0]!="text/plain":
