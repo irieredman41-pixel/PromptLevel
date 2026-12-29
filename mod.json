@@ -1,0 +1,11 @@
+{
+  "geode": "6.1.0",
+  "gd": {
+    "win": "2.2091"
+  },
+  "id": "promptlevel.decorator",
+  "name": "PromptDecor",
+  "version": "v0.1.0",
+  "developer": "PromptLevel",
+  "description": "AI-assisted original decoration for your own levels. Windows prototype."
+}
