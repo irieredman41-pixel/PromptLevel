@@ -29,3 +29,30 @@ int main(){
     assert(pd::serialize(x).find("21,1011")!=std::string::npos);
     std::cout<<"Planner passed: "<<x.size()<<" reproducible decorations\n";
 }
+struct StudyTests {
+    StudyTests(){
+        std::vector<pd::Anchor> a;
+        std::vector<pd::Sample> edge,air;
+        for(int i=0;i<60;i++){
+            float x=15+i*30;
+            a.push_back({x,105,false});
+            edge.push_back({x,118,.6f,503,1});
+            if(i%4==0)air.push_back({x,205,1.1f,1887,-3});
+        }
+        pd::Profile e,f;
+        assert(!pd::learn(e,a,{}));
+        assert(pd::learn(e,a,edge)&&pd::learn(f,a,air));
+        assert(e.parts[0][1]==1 && f.parts[0][2]==1 && f.parts[0][6]==4);
+        auto theme=pd::Theme{"industrial",5,100,-70,4};
+        std::set<int> ids{5,211,503,1292,1754,1887};
+        auto run=[&](pd::Profile p){return pd::serialize(pd::generate(a,theme,ids,6000,p));};
+        assert(run(e)!=run(f));
+        assert(run(e)==run(pd::Profile::read(e.encode())));
+        assert(pd::learn(e,a,air)&&e.count==2&&e.parts[0][1]==.5f);
+        assert(pd::Profile::read("1 nan").count==0);
+        auto end=theme;end.hue=159;
+        auto plan=pd::generate(a,theme,ids,6000,e,{theme,theme,end});
+        assert(plan.front().hue==100);
+        assert(std::any_of(plan.begin(),plan.end(),[](auto p){return p.x>1300&&p.hue==159;}));
+    }
+} studyTests;
