@@ -1,21 +1,21 @@
-# PromptDecor 0.1 — Windows prototype
+# PromptDecor 0.1.1 — Windows prototype
 
 Target: Windows Geometry Dash 2.2091, Geode SDK 6.2.0. This repository contains the source code. Windows builds are available in Actions when the workflow passes. The standalone C++ planner and Python validation passed; the Windows Geode build succeeded. The native editor integration still needs in-game testing. Use a COPY of a level first.
 
 ## Intended editor flow
-Open a copied layout in the editor and click AI Deco. Enter an original theme, Generate, then Apply Plan. The model receives the prompt and aggregate layout statistics, not the full level or an API credential. It picks bounded style, density and hue values. Local code generates placements across layout blocks, slopes and hazards. The editor validates candidate object types as decoration, uses a single native paste operation, and limits output to 6,000 decorations. All generated objects are assigned editor layer 99. The existing gameplay geometry and level color channels are not edited. After generation the plan count is shown; this is not a visual preview. Undo behavior, color rendering, editor button position, and native paste position must be verified in-game.
+Open a copied layout in the editor and click AI Deco. Enter an original theme, Generate, then Apply Plan. The model receives the prompt and aggregate layout statistics, not the full level or an API credential. It picks bounded style, density and hue values. Local code generates placements across layout blocks, slopes and hazards. The editor runs each candidate through native firstSetup, customSetup and sprite initialization, then validates its actual decoration class and rejects triggers/start positions. The editor uses a single native paste operation, and limits output to 6,000 decorations. All generated objects are assigned editor layer 99. The existing gameplay geometry and level color channels are not edited. After generation the plan count is shown; this is not a visual preview. Undo behavior, color rendering, editor button position, and native paste position must be verified in-game.
 
 Styles: neon, industrial, organic, minimal, cosmic. This is an early procedural decoration system, not a finished extreme-demon quality auto-builder. It uses a small set of existing decorative game objects and does not reproduce published levels, art, or music. No song synchronization, triggers, moving effects, custom backgrounds, or full AI-designed structures are implemented yet.
 
 ## Download and install
 
-[Download the successful Windows build](https://github.com/irieredman41-pixel/PromptLevel/actions/runs/52452891540/artifacts/18116866258) (sign in to GitHub if needed). Extract the ZIP; it includes the compiled .geode and bridge.py. In Steam, right-click Geometry Dash > Manage > Browse local files. Copy the .geode into geode/mods, restart the game, and use a duplicate level.
+[Download the latest successful Windows build](https://github.com/irieredman41-pixel/PromptLevel/actions) (sign in to GitHub if needed). Extract the ZIP; it includes the compiled .geode and bridge.py. In Steam, right-click Geometry Dash > Manage > Browse local files. Copy the .geode into geode/mods, restart the game, and use a duplicate level.
 
 To test locally with no AI charges, open PowerShell in the extracted ZIP folder containing bridge.py and run:
 
 ```powershell
 $env:PROMPTDECOR_TEST = "1"
-py bridge.py
+python bridge.py
 ```
 
 Keep the terminal open while testing. Test mode generates a fixed neon theme, regardless of your prompt.
@@ -45,4 +45,4 @@ The bridge translates this into a theme; individual artistic instructions are ap
 Run the platform-independent test: g++ -std=c++23 tests/planner_test.cpp -o planner_test && ./planner_test
 Python syntax check: python -m py_compile bridge.py
 
-The native Windows SDK build and artifact upload succeeded on Dec 28, 2026 (run 52452891540); in-game behavior and a live API request have not been tested. If the user runs a different version, adjust mod.json and SDK using the official compatibility information; that alone does not guarantee compatibility.
+v0.1.1 fixes the empty palette by initializing candidate objects before checking classification and adds fallback coverage for single-ID palettes. The candidate names were checked against https://github.com/Alphalaneous/GDObjectNames/blob/main/objects.csv; the native setup sequence was checked against https://gd.tcbot.pro/2.2091/win/GeometryDash.exe/broma/fn/LevelEditorLayer::createObject. Actual in-game behavior must still be verified. No live API request has been made. If the user runs a different version, adjust mod.json and SDK using the official compatibility information; that alone does not guarantee compatibility.
